@@ -246,6 +246,49 @@ function tick(ts) {
 }
 
 // ---------- menu ----------
+// ---------- Song Studio: compose your own song from a name + settings ----------
+const MOODS = [["Happy", "major"], ["Chill", "dorian"], ["Dreamy", "lydian"], ["Dark", "minor"], ["Exotic", "phrygian"], ["Groovy", "mixolydian"]];
+const WORDS_A = ["Midnight", "Electric", "Velvet", "Neon", "Paper", "Golden", "Hollow", "Crystal", "Lunar", "Wild", "Silver", "Static"], WORDS_B = ["Avenue", "Dream", "Signal", "Garden", "Engine", "Tide", "Parade", "Comet", "Mirror", "Fever", "Harbor", "Pulse"];
+let jam = store.get("jamDraft", null) || { name: "Midnight Signal", bpm: 112, power: 3, mood: 1, long: false };
+function hash32(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function jamLevel(j) {
+  const key = `${j.name.trim().toLowerCase()}|${j.bpm}|${j.power}|${j.mood}|${j.long ? 1 : 0}`, h = hash32(key);
+  return { id: 2000000 + (h % 1000000), name: j.name.trim() || "Untitled", mood: `Studio · ${MOODS[j.mood][0]}`, bpm: j.bpm, seed: h, bars: j.long ? 34 : 22,
+    density: 0.12 + 0.2 * (j.power - 1), chord: Math.min(0.9, 0.15 * j.power + 0.1), scale: MOODS[j.mood][1], root: 55 + (h % 9), jam: { ...j } };
+}
+function jamLink(j) { const u = new URL(location.href.split("?")[0].split("#")[0]); u.searchParams.set("jam", j.name); u.searchParams.set("bpm", j.bpm); u.searchParams.set("p", j.power); u.searchParams.set("m", j.mood); if (j.long) u.searchParams.set("long", 1); return u.toString(); }
+function playJam() {
+  if (!jam.name.trim()) jam.name = shuffleName();
+  store.set("jamDraft", jam);
+  const L = jamLevel(jam), list = store.get("jams", []).filter((x) => jamLevel(x).id !== L.id);
+  list.unshift({ ...jam }); store.set("jams", list.slice(0, 8));
+  start(L);
+}
+function shuffleName() { return WORDS_A[Math.floor(Math.random() * WORDS_A.length)] + " " + WORDS_B[Math.floor(Math.random() * WORDS_B.length)]; }
+function setJam(k, v) { jam[k] = v; store.set("jamDraft", jam); renderMenu(); }
+async function shareJam() {
+  const link = jamLink(jam), text = `Play my Tapwave song "${jam.name}" 🎵`;
+  try { if (navigator.share) await navigator.share({ text, url: link }); else { await navigator.clipboard.writeText(link); alertCopied(); } } catch {}
+}
+function alertCopied() { const b = document.getElementById("jamShare"); if (b) { b.textContent = "Link copied!"; setTimeout(() => (b.textContent = "Share song"), 1300); } }
+(() => { // open a shared song link
+  const q = new URLSearchParams(location.search);
+  if (q.get("jam")) { jam = { name: q.get("jam").slice(0, 40), bpm: Math.max(80, Math.min(160, +q.get("bpm") || 112)), power: Math.max(1, Math.min(5, +q.get("p") || 3)), mood: Math.max(0, Math.min(5, +q.get("m") || 0)), long: q.get("long") === "1" }; store.set("jamDraft", jam); setTimeout(() => document.getElementById("studio")?.scrollIntoView({ behavior: "smooth" }), 300); }
+})();
+function studioHTML() {
+  const L = jamLevel(jam), recent = store.get("jams", []);
+  return `<h2 id="studio">Song Studio</h2><div class="studio">
+    <p class="muted" style="margin-top:0">Name a song and pick a vibe. The same name and settings always make the same song, so you can share it.</p>
+    <div class="srow"><input id="jamName" maxlength="40" value="${L.name.replace(/"/g, "&quot;")}" oninput="jam.name=this.value;store.set('jamDraft',jam)"><button onclick="setJam('name',shuffleName())">🎲</button></div>
+    <div class="moods">${MOODS.map(([m], i) => `<button class="${jam.mood === i ? "on" : ""}" onclick="setJam('mood',${i})">${m}</button>`).join("")}</div>
+    <label>Tempo <b>${jam.bpm} BPM</b></label><input type="range" min="80" max="160" step="2" value="${jam.bpm}" onchange="setJam('bpm',+this.value)">
+    <label>Intensity <b>${"●".repeat(jam.power)}${"○".repeat(5 - jam.power)}</b></label><input type="range" min="1" max="5" step="1" value="${jam.power}" onchange="setJam('power',+this.value)">
+    <div class="moods"><button class="${jam.long ? "" : "on"}" onclick="setJam('long',false)">Short</button><button class="${jam.long ? "on" : ""}" onclick="setJam('long',true)">Long</button></div>
+    <div class="row"><button class="pri" onclick="playJam()">▶ Compose &amp; play</button><button id="jamShare" onclick="shareJam()">Share song</button></div>
+    ${prog.best[L.id] ? `<p class="muted">Your best on this song: ${prog.best[L.id].toLocaleString()}${prog.grades[L.id] ? " · " + prog.grades[L.id] : ""}</p>` : ""}
+    </div>
+    ${recent.length ? `<h2>Your songs</h2>${recent.map((j) => { const R = jamLevel(j); return `<div class="lv" onclick='jam=${JSON.stringify(j).replace(/'/g, "&#39;")};playJam()'><div class="n">♪</div><div class="g"><b>${R.name.replace(/</g, "&lt;")}</b><span class="muted">${R.mood} · ${R.bpm} BPM · ${"●".repeat(j.power)}${"○".repeat(5 - j.power)}</span></div><div class="st"><small>${prog.best[R.id] ? prog.best[R.id].toLocaleString() : ""}</small></div></div>`; }).join("")}` : ""}`;
+}
 function renderMenu() {
   const unlocked = (i) => i === 0 || (prog.stars[i - 1] || 0) > 0;
   const D = dailyLevel(), row = (L, i, cls = "") => `<div class="lv ${cls} ${L.daily || unlocked(i) ? "" : "locked"}" onclick='start(${JSON.stringify(L)})'>
@@ -254,6 +297,7 @@ function renderMenu() {
   document.getElementById("menu").innerHTML = `<div class="wrap"><h1>TAPWAVE</h1><p class="muted">Every song is composed and played live on your phone. Tap the four lanes in time. Turn your ringer on!</p>
     <h2>Daily Remix</h2>${row(D, 0, "daily")}
     <h2>Levels · ★ ${totalStars()} / ${LEVELS.length * 3}</h2>${LEVELS.map((L, i) => row(L, i)).join("")}
+    ${studioHTML()}
     <h2>Skins</h2><div class="skins">${SKINS.map((s) => `<div class="skin ${skinId === s.id ? "on" : ""} ${skinUnlocked(s) ? "" : "locked"}" style="background:linear-gradient(${s.top},${s.bot})"
       onclick="${skinUnlocked(s) ? `skinId='${s.id}';store.set('skin',skinId);renderMenu()` : ""}"><div class="dots">${s.lanes.map((c) => `<i style="background:${c}"></i>`).join("")}</div>${s.name}${s.stars ? `<br><span class="muted">${s.stars}★</span>` : ""}</div>`).join("")}</div>
     <h2>Audio offset: <span id="offv">${offsetMs} ms</span></h2>
