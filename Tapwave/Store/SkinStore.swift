@@ -31,7 +31,7 @@ final class SkinStore: ObservableObject {
 
     deinit { updatesTask?.cancel() }
 
-    static var isSideloadBuild: Bool {
+    nonisolated static var isSideloadBuild: Bool {
         #if SIDELOAD_BUILD
         return true
         #else

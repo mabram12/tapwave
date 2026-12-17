@@ -59,7 +59,7 @@ struct SettingsView: View {
                     .contentShape(Rectangle())
                     .onTapGesture {
                         versionTaps += 1
-                        if versionTaps >= 7 && StoreKitBuildFlag.sideload { devRevealed = true }
+                        if versionTaps >= 7 && SkinStore.isSideloadBuild { devRevealed = true }
                     }
                     Text("All music in Tapwave is composed on your device from a seed, so every level has its own original track.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -73,8 +73,4 @@ struct SettingsView: View {
         }
         .preferredColorScheme(.dark)
     }
-}
-
-enum StoreKitBuildFlag {
-    static var sideload: Bool { SkinStore.isSideloadBuild }
 }

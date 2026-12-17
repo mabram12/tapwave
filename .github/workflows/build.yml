@@ -29,7 +29,6 @@ jobs:
 
       - name: Build (unsigned, sideload flavour)
         run: |
-          set -o pipefail
           xcodebuild \
             -project Tapwave.xcodeproj \
             -target Tapwave \
@@ -40,7 +39,8 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS=SIDELOAD_BUILD \
-            build | tail -n 200
+            build > build.log 2>&1 || { grep -E 'error:' build.log | sort -u; tail -n 40 build.log; exit 1; }
+          tail -n 20 build.log
 
       - name: Package IPA
         run: |
